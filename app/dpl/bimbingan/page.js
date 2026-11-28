@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
-import { UserCircle, MapPin, Phone, Mail, CheckCircle2, UserPlus, Clock, Info, Eye, RefreshCcw, Upload, AlertCircle, MessageSquare, AlertTriangle } from "lucide-react";
+import { UserCircle, MapPin, Phone, Mail, CheckCircle2, UserPlus, Clock, Info, Eye, RefreshCcw, Upload, AlertCircle, MessageSquare, AlertTriangle, Ban, History } from "lucide-react";
 
 export default function DaftarBimbinganPage() {
   const [bimbinganList, setBimbinganList] = useState([]);
@@ -78,11 +78,19 @@ export default function DaftarBimbinganPage() {
 
   const handleReviewProker = async (prokerId, action) => {
     try {
-      const body = { id: prokerId, status: action };
-      if (action === 'revisi') {
-        body.catatan_revisi = revisiNotes[prokerId] || 'Silakan perbaiki proker ini';
+      const body = { id: prokerId };
+      if (action === 'setujui_batal' || action === 'tolak_batal') {
+        body.aksi = action;
+        if (revisiNotes[prokerId]) {
+          body.catatan_revisi = revisiNotes[prokerId];
+        }
       } else {
-        body.catatan_revisi = ''; // Clear notes if approved
+        body.status = action;
+        if (action === 'revisi') {
+          body.catatan_revisi = revisiNotes[prokerId] || 'Silakan perbaiki proker ini';
+        } else {
+          body.catatan_revisi = ''; // Clear notes if approved
+        }
       }
 
       const res = await fetch('/api/proker', {
@@ -92,7 +100,13 @@ export default function DaftarBimbinganPage() {
       });
 
       if (res.ok) {
-        showToast(action === 'disetujui_dpl' ? 'Program kerja berhasil disetujui (ACC)!' : 'Catatan revisi berhasil dikirim ke mahasiswa!');
+        const msgMap = {
+          disetujui_dpl: 'Program kerja berhasil disetujui (ACC)!',
+          revisi: 'Catatan revisi berhasil dikirim ke mahasiswa!',
+          setujui_batal: 'Pembatalan program kerja disetujui. Histori tetap tersimpan.',
+          tolak_batal: 'Pengajuan pembatalan ditolak; program kerja tetap aktif.'
+        };
+        showToast(msgMap[action] || 'Program kerja berhasil diperbarui!');
         // Refresh proker list
         const refreshedRes = await fetch(`/api/proker?pokjaId=${selectedPokjaProker._id}`);
         const data = await refreshedRes.json();
@@ -100,16 +114,19 @@ export default function DaftarBimbinganPage() {
         setProkerList(updatedList);
         
         // Update all_proker_approved and proker_stats locally
+        const aktifList = updatedList.filter(p => p.status !== 'dibatalkan');
         const total = updatedList.length;
         const disetujui = updatedList.filter(p => ['disetujui_dpl', 'selesai'].includes(p.status)).length;
         const revisi = updatedList.filter(p => p.status === 'revisi').length;
         const usulan = updatedList.filter(p => p.status === 'usulan').length;
-        const allApproved = total > 0 && disetujui === total;
+        const pengajuan_batal = updatedList.filter(p => p.status === 'pengajuan_batal').length;
+        const dibatalkan = updatedList.filter(p => p.status === 'dibatalkan').length;
+        const allApproved = aktifList.length > 0 && disetujui === aktifList.length;
 
         setBimbinganList(prev => prev.map(b => b._id === selectedPokjaProker._id ? {
           ...b,
           all_proker_approved: allApproved,
-          proker_stats: { total, disetujui, revisi, usulan }
+          proker_stats: { total, aktif: aktifList.length, disetujui, revisi, usulan, pengajuan_batal, dibatalkan }
         } : b));
       } else {
         const errData = await res.json();
@@ -445,6 +462,10 @@ export default function DaftarBimbinganPage() {
                                 <span className="inline-flex items-center justify-center gap-1.5 px-3 py-1 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 text-[11px] font-bold rounded-full border border-rose-200 dark:border-rose-800 w-full">
                                   <AlertCircle className="w-3.5 h-3.5" /> Belum Ada Proker
                                 </span>
+                              ) : (item.proker_stats?.pengajuan_batal > 0) ? (
+                                <span className="inline-flex items-center justify-center gap-1.5 px-3 py-1 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 text-[11px] font-bold rounded-full border border-rose-200 dark:border-rose-800 w-full animate-pulse">
+                                  <Ban className="w-3.5 h-3.5" /> {item.proker_stats.pengajuan_batal} Ajukan Batal
+                                </span>
                               ) : (item.proker_stats?.revisi > 0) ? (
                                 <span className="inline-flex items-center justify-center gap-1.5 px-3 py-1 bg-orange-50 text-orange-700 dark:bg-orange-950/40 dark:text-orange-400 text-[11px] font-bold rounded-full border border-orange-200 dark:border-orange-800 w-full">
                                   <AlertTriangle className="w-3.5 h-3.5" /> {item.proker_stats.revisi} Perlu Revisi
@@ -453,9 +474,13 @@ export default function DaftarBimbinganPage() {
                                 <span className="inline-flex items-center justify-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 text-[11px] font-bold rounded-full border border-amber-200 dark:border-amber-800 w-full animate-pulse">
                                   <Clock className="w-3.5 h-3.5" /> {item.proker_stats.usulan} Perlu Disetujui
                                 </span>
-                              ) : (item.all_proker_approved || (item.proker_stats?.total > 0 && item.proker_stats?.disetujui === item.proker_stats?.total)) ? (
+                              ) : (item.all_proker_approved || (item.proker_stats?.aktif > 0 && item.proker_stats?.disetujui === item.proker_stats?.aktif)) ? (
                                 <span className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-400 text-xs font-bold rounded-full border border-teal-200 dark:border-teal-500/30 w-full">
                                   <CheckCircle2 className="w-3.5 h-3.5" /> Disetujui Semua
+                                </span>
+                              ) : (item.proker_stats?.dibatalkan > 0 && item.proker_stats?.aktif === 0) ? (
+                                <span className="inline-flex items-center justify-center gap-1.5 px-3 py-1 bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 text-[11px] font-bold rounded-full border border-slate-200 dark:border-slate-700 w-full">
+                                  <Ban className="w-3.5 h-3.5" /> Semua Dibatalkan
                                 </span>
                               ) : null}
 
@@ -603,11 +628,11 @@ export default function DaftarBimbinganPage() {
                                 ) : (
                                   <div className="space-y-4">
                                     {prokerList.map((p, idx) => (
-                                      <div key={p._id} className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col xl:flex-row gap-6">
+                                      <div key={p._id} className={`p-5 rounded-2xl border shadow-sm flex flex-col xl:flex-row gap-6 ${p.status === 'dibatalkan' ? 'bg-slate-100/70 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 opacity-80' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'}`}>
                                         <div className="flex-1">
                                           <div className="flex items-center gap-3 mb-2">
                                             <span className="w-8 h-8 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center font-black shrink-0">{idx + 1}</span>
-                                            <h4 className="font-bold text-lg text-slate-800 dark:text-white leading-tight">{p.judul_proker}</h4>
+                                            <h4 className={`font-bold text-lg leading-tight ${p.status === 'dibatalkan' ? 'line-through text-slate-500' : 'text-slate-800 dark:text-white'}`}>{p.judul_proker}</h4>
                                           </div>
                                           <div className="ml-11 space-y-3">
                                             <div className="flex flex-wrap items-center gap-2">
@@ -615,7 +640,7 @@ export default function DaftarBimbinganPage() {
                                                 {p.jenis_proker}
                                               </span>
                                               <span className="text-[11px] text-slate-500 font-medium bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-md">
-                                                PIC: {p.pic_id?.nama_lengkap || '-'}
+                                                PIC: {(Array.isArray(p.pic_id) ? p.pic_id.map(pic => pic.nama_lengkap).join(', ') : p.pic_id?.nama_lengkap) || '-'}
                                               </span>
                                               <span className="text-[11px] text-slate-500 font-medium bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-md">
                                                 Waktu: {new Date(p.tanggal_mulai).toLocaleDateString('id-ID')} - {new Date(p.tanggal_selesai).toLocaleDateString('id-ID')}
@@ -626,6 +651,32 @@ export default function DaftarBimbinganPage() {
                                               <p className="text-xs font-bold text-teal-800 dark:text-teal-400 mb-1">Target Dampak:</p>
                                               <p className="text-sm text-teal-700 dark:text-teal-300">{p.target_dampak}</p>
                                             </div>
+
+                                            {(p.status === 'pengajuan_batal' || p.status === 'dibatalkan') && p.alasan_pembatalan && (
+                                              <div className="bg-rose-50 dark:bg-rose-950/30 p-3 rounded-lg border border-rose-200 dark:border-rose-900/40">
+                                                <p className="text-xs font-bold text-rose-800 dark:text-rose-400 mb-1 flex items-center gap-1">
+                                                  <Ban className="w-3.5 h-3.5" /> Alasan Pembatalan Mahasiswa:
+                                                </p>
+                                                <p className="text-xs text-rose-700 dark:text-rose-300">{p.alasan_pembatalan}</p>
+                                              </div>
+                                            )}
+
+                                            {Array.isArray(p.riwayat_perubahan) && p.riwayat_perubahan.length > 0 && (
+                                              <div className="bg-slate-50 dark:bg-slate-900/40 p-3 rounded-lg border border-slate-200 dark:border-slate-700">
+                                                <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1.5 flex items-center gap-1">
+                                                  <History className="w-3.5 h-3.5" /> Riwayat Perubahan ({p.riwayat_perubahan.length})
+                                                </p>
+                                                <div className="space-y-1 max-h-28 overflow-y-auto">
+                                                  {[...p.riwayat_perubahan].reverse().map((h, hIdx) => (
+                                                    <p key={hIdx} className="text-[11px] text-slate-500 dark:text-slate-400">
+                                                      <span className="font-bold text-slate-700 dark:text-slate-200">{h.aksi}</span>
+                                                      {h.tanggal ? ` (${new Date(h.tanggal).toLocaleDateString('id-ID')})` : ''}
+                                                      {h.catatan ? `: "${h.catatan}"` : ''}
+                                                    </p>
+                                                  ))}
+                                                </div>
+                                              </div>
+                                            )}
                                           </div>
                                         </div>
 
@@ -633,14 +684,39 @@ export default function DaftarBimbinganPage() {
                                           <div className="mb-3 text-center">
                                             <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold border ${
                                               p.status === 'disetujui_dpl' ? 'bg-teal-50 text-teal-700 border-teal-200' :
+                                              p.status === 'pengajuan_batal' ? 'bg-rose-50 text-rose-700 border-rose-200' :
+                                              p.status === 'dibatalkan' ? 'bg-slate-100 text-slate-600 border-slate-300' :
                                               p.status === 'revisi' ? 'bg-amber-50 text-amber-700 border-amber-200' :
                                               'bg-amber-50 text-amber-700 border-amber-200'
                                             }`}>
-                                              {p.status === 'disetujui_dpl' ? 'Disetujui' : p.status === 'revisi' ? 'Perlu Revisi' : 'Menunggu Persetujuan'}
+                                              {p.status === 'disetujui_dpl' ? 'Disetujui' : p.status === 'pengajuan_batal' ? 'Pengajuan Batal' : p.status === 'dibatalkan' ? 'Dibatalkan' : p.status === 'revisi' ? 'Perlu Revisi' : 'Menunggu Persetujuan'}
                                             </span>
                                           </div>
 
-                                          {p.status !== 'disetujui_dpl' && (
+                                          {p.status === 'pengajuan_batal' && (
+                                            <div className="space-y-2">
+                                              <button
+                                                onClick={() => handleReviewProker(p._id, 'setujui_batal')}
+                                                className="w-full py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-colors shadow-sm flex items-center justify-center gap-1.5"
+                                              >
+                                                <Ban className="w-4 h-4" /> Setujui Pembatalan
+                                              </button>
+                                              <textarea
+                                                placeholder="Catatan jika menolak pembatalan..."
+                                                value={revisiNotes[p._id] || ''}
+                                                onChange={(e) => setRevisiNotes({...revisiNotes, [p._id]: e.target.value})}
+                                                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-lg p-2 text-xs resize-none h-14 focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                                              ></textarea>
+                                              <button
+                                                onClick={() => handleReviewProker(p._id, 'tolak_batal')}
+                                                className="w-full py-2 bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 text-xs font-bold rounded-lg transition-colors"
+                                              >
+                                                Tolak Batal (Tetap Aktif)
+                                              </button>
+                                            </div>
+                                          )}
+
+                                          {['usulan', 'revisi'].includes(p.status) && (
                                             <div className="space-y-2">
                                               <button
                                                 onClick={() => handleReviewProker(p._id, 'disetujui_dpl')}

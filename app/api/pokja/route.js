@@ -92,9 +92,12 @@ async function attachProkerStats(pokjas) {
         $group: { 
           _id: "$pokja_id", 
           total: { $sum: 1 },
+          aktif: { $sum: { $cond: [{ $ne: ["$status", "dibatalkan"] }, 1, 0] } },
           usulan: { $sum: { $cond: [{ $eq: ["$status", "usulan"] }, 1, 0] } },
           revisi: { $sum: { $cond: [{ $eq: ["$status", "revisi"] }, 1, 0] } },
           disetujui: { $sum: { $cond: [{ $in: ["$status", ["disetujui_dpl", "selesai"]] }, 1, 0] } },
+          pengajuan_batal: { $sum: { $cond: [{ $eq: ["$status", "pengajuan_batal"] }, 1, 0] } },
+          dibatalkan: { $sum: { $cond: [{ $eq: ["$status", "dibatalkan"] }, 1, 0] } },
         } 
       }
     ]);
@@ -103,7 +106,7 @@ async function attachProkerStats(pokjas) {
     
     return pokjas.map(p => {
       const plain = p.toObject ? p.toObject() : { ...p };
-      const st = statsMap.get(plain._id.toString()) || { total: 0, usulan: 0, revisi: 0, disetujui: 0 };
+      const st = statsMap.get(plain._id.toString()) || { total: 0, aktif: 0, usulan: 0, revisi: 0, disetujui: 0, pengajuan_batal: 0, dibatalkan: 0 };
       return {
         ...plain,
         proker_stats: st

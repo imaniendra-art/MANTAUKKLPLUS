@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
-import { Check, X, Search, CheckCircle2, Clock, Users, UserCheck, AlertTriangle, MessageSquare, Zap, ExternalLink, Camera, MapPin, Eye, FileText, ChevronDown, ChevronUp, User, Award, ShieldAlert, Sparkles, Filter } from "lucide-react";
+import { Check, X, Search, CheckCircle2, Clock, Users, UserCheck, AlertTriangle, MessageSquare, Zap, ExternalLink, Camera, MapPin, Eye, FileText, ChevronDown, ChevronUp, User, Award, ShieldAlert, Sparkles, Filter, Ban, History } from "lucide-react";
 
 // Sub-komponen untuk mengambil dan mengelompokkan logbook pokja per Mahasiswa untuk Admin
 function PokjaLogbookList({ pokjaId, pokja }) {
@@ -685,11 +685,19 @@ export default function MonitoringPokjaPage() {
   const handleAdminReviewProker = async (prokerId, action) => {
     setAdminProkerSubmitting(true);
     try {
-      const body = { id: prokerId, status: action };
-      if (action === 'revisi') {
-        body.catatan_revisi = adminProkerRevisiNotes[prokerId] || 'Silakan perbaiki proker ini (Catatan Admin)';
+      const body = { id: prokerId };
+      if (action === 'setujui_batal' || action === 'tolak_batal') {
+        body.aksi = action;
+        if (adminProkerRevisiNotes[prokerId]) {
+          body.catatan_revisi = adminProkerRevisiNotes[prokerId];
+        }
       } else {
-        body.catatan_revisi = '';
+        body.status = action;
+        if (action === 'revisi') {
+          body.catatan_revisi = adminProkerRevisiNotes[prokerId] || 'Silakan perbaiki proker ini (Catatan Admin)';
+        } else {
+          body.catatan_revisi = '';
+        }
       }
 
       const res = await fetch('/api/proker', {
@@ -699,7 +707,13 @@ export default function MonitoringPokjaPage() {
       });
 
       if (res.ok) {
-        alert(action === 'disetujui_dpl' ? 'Program kerja berhasil disetujui (ACC) oleh Admin!' : 'Catatan revisi Admin berhasil dikirim!');
+        const msgMap = {
+          disetujui_dpl: 'Program kerja berhasil disetujui (ACC) oleh Admin!',
+          revisi: 'Catatan revisi Admin berhasil dikirim!',
+          setujui_batal: 'Pembatalan program kerja disetujui oleh Admin.',
+          tolak_batal: 'Pengajuan pembatalan ditolak oleh Admin.'
+        };
+        alert(msgMap[action] || 'Program kerja berhasil diperbarui!');
         const resProker = await fetch(`/api/proker?pokjaId=${selectedPokjaForProker._id}`);
         const dataProker = await resProker.json();
         setProkerModalList(Array.isArray(dataProker) ? dataProker : []);
@@ -852,7 +866,7 @@ export default function MonitoringPokjaPage() {
   const pokjaBelumMentorCount = pokjas.filter(p => !p.mentor_id).length;
   const pokjaPendingPenyerahanCount = pokjas.filter(p => p.status_pokja === 'disetujui_admin').length;
   const pokjaBelumAdaProkerCount = pokjas.filter(p => ['berjalan', 'disetujui_admin'].includes(p.status_pokja) && (p.proker_stats?.total || 0) === 0).length;
-  const prokerMenungguApprovalCount = pokjas.filter(p => (p.proker_stats?.usulan || 0) > 0).length;
+  const prokerMenungguApprovalCount = pokjas.filter(p => (p.proker_stats?.usulan || 0) > 0 || (p.proker_stats?.pengajuan_batal || 0) > 0).length;
 
   // Perhitungan KPI Kunjungan Monev DPL
   const monevTuntasCount = pokjas.filter(p => p.monev_summary?.is_complete).length;
@@ -1118,6 +1132,10 @@ export default function MonitoringPokjaPage() {
                                           </div>
                                         )}
                                       </div>
+                                    ) : (p.proker_stats?.pengajuan_batal > 0) ? (
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 text-xs font-bold rounded-lg border border-rose-200 dark:border-rose-800 animate-pulse">
+                                        <Ban className="w-3.5 h-3.5" /> {p.proker_stats.pengajuan_batal} Ajukan Batal
+                                      </span>
                                     ) : (p.proker_stats?.revisi > 0) ? (
                                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-orange-50 text-orange-700 dark:bg-orange-950/40 dark:text-orange-400 text-xs font-bold rounded-lg border border-orange-200 dark:border-orange-800">
                                         <AlertTriangle className="w-3.5 h-3.5" /> {p.proker_stats.revisi} Perlu Revisi
@@ -1143,6 +1161,7 @@ export default function MonitoringPokjaPage() {
                                     ) : (
                                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-teal-50 text-teal-700 dark:bg-teal-950/40 dark:text-teal-400 text-xs font-bold rounded-lg border border-teal-200 dark:border-teal-800">
                                         <CheckCircle2 className="w-3.5 h-3.5" /> {p.proker_stats?.disetujui || 0} Proker Disetujui
+                                        {p.proker_stats?.dibatalkan > 0 && ` (${p.proker_stats.dibatalkan} Batal)`}
                                       </span>
                                     )}
 
@@ -1571,14 +1590,14 @@ export default function MonitoringPokjaPage() {
                 </div>
               ) : (
                 prokerModalList.map((p, idx) => (
-                  <div key={p._id} className="p-5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col lg:flex-row gap-5">
+                  <div key={p._id} className={`p-5 rounded-2xl border shadow-sm flex flex-col lg:flex-row gap-5 ${p.status === 'dibatalkan' ? 'bg-slate-100/70 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 opacity-80' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'}`}>
                     <div className="flex-1 space-y-3">
                       <div className="flex items-center gap-3">
                         <span className="w-8 h-8 rounded-full bg-teal-100 dark:bg-teal-900/50 text-teal-700 dark:text-teal-300 flex items-center justify-center font-black text-sm shrink-0">
                           {idx + 1}
                         </span>
                         <div>
-                          <h4 className="font-bold text-base text-slate-800 dark:text-white leading-tight">
+                          <h4 className={`font-bold text-base leading-tight ${p.status === 'dibatalkan' ? 'line-through text-slate-500' : 'text-slate-800 dark:text-white'}`}>
                             {p.judul_proker}
                           </h4>
                           <div className="flex items-center gap-2 mt-1 flex-wrap">
@@ -1588,7 +1607,7 @@ export default function MonitoringPokjaPage() {
                               {p.jenis_proker}
                             </span>
                             <span className="text-[11px] text-slate-500 font-medium bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-md">
-                              PIC: {p.pic_id?.nama_lengkap || '-'}
+                              PIC: {(Array.isArray(p.pic_id) ? p.pic_id.map(pic => pic.nama_lengkap).join(', ') : p.pic_id?.nama_lengkap) || '-'}
                             </span>
                             <span className="text-[11px] text-slate-500 font-medium bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-md">
                               Jadwal: {new Date(p.tanggal_mulai).toLocaleDateString('id-ID')} s/d {new Date(p.tanggal_selesai).toLocaleDateString('id-ID')}
@@ -1612,6 +1631,32 @@ export default function MonitoringPokjaPage() {
                           <p className="text-xs text-amber-700 dark:text-amber-300">{p.catatan_revisi}</p>
                         </div>
                       )}
+
+                      {(p.status === 'pengajuan_batal' || p.status === 'dibatalkan') && p.alasan_pembatalan && (
+                        <div className="ml-11 bg-rose-50 dark:bg-rose-950/30 p-3 rounded-xl border border-rose-200 dark:border-rose-900/40">
+                          <p className="text-[10px] font-bold text-rose-800 dark:text-rose-400 uppercase tracking-wider mb-0.5 flex items-center gap-1">
+                            <Ban className="w-3 h-3" /> Alasan Pembatalan Mahasiswa
+                          </p>
+                          <p className="text-xs text-rose-700 dark:text-rose-300">{p.alasan_pembatalan}</p>
+                        </div>
+                      )}
+
+                      {Array.isArray(p.riwayat_perubahan) && p.riwayat_perubahan.length > 0 && (
+                        <div className="ml-11 bg-slate-50 dark:bg-slate-900/40 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+                          <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1 flex items-center gap-1">
+                            <History className="w-3 h-3" /> Riwayat ({p.riwayat_perubahan.length})
+                          </p>
+                          <div className="space-y-1 max-h-24 overflow-y-auto">
+                            {[...p.riwayat_perubahan].reverse().map((h, hIdx) => (
+                              <p key={hIdx} className="text-[11px] text-slate-500 dark:text-slate-400">
+                                <span className="font-bold text-slate-700 dark:text-slate-200">{h.aksi}</span>
+                                {h.tanggal ? ` (${new Date(h.tanggal).toLocaleDateString('id-ID')})` : ''}
+                                {h.catatan ? `: "${h.catatan}"` : ''}
+                              </p>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* Admin Action Column */}
@@ -1620,38 +1665,69 @@ export default function MonitoringPokjaPage() {
                         <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold border ${
                           p.status === 'disetujui_dpl'
                             ? 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-900/30 dark:border-teal-800'
+                            : p.status === 'pengajuan_batal'
+                            ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/30 dark:border-rose-800'
+                            : p.status === 'dibatalkan'
+                            ? 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:border-slate-700'
                             : p.status === 'revisi'
                             ? 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/40 dark:border-orange-800'
                             : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:border-amber-800'
                         }`}>
-                          {p.status === 'disetujui_dpl' ? '✓ Disetujui DPL' : p.status === 'revisi' ? '⚠️ Perlu Revisi' : '⏳ Menunggu Persetujuan'}
+                          {p.status === 'disetujui_dpl' ? '✓ Disetujui DPL' : p.status === 'pengajuan_batal' ? '🚫 Pengajuan Batal' : p.status === 'dibatalkan' ? 'Dibatalkan' : p.status === 'revisi' ? '⚠️ Perlu Revisi' : '⏳ Menunggu Persetujuan'}
                         </span>
                       </div>
 
-                      <button
-                        onClick={() => handleAdminReviewProker(p._id, 'disetujui_dpl')}
-                        disabled={adminProkerSubmitting}
-                        className="w-full py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl transition-colors shadow-2xs flex items-center justify-center gap-1.5 disabled:opacity-50"
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                        {p.status === 'disetujui_dpl' ? 'Update Persetujuan Admin' : 'Setujui Proker (ACC Admin)'}
-                      </button>
+                      {p.status === 'pengajuan_batal' ? (
+                        <div className="space-y-2">
+                          <button
+                            onClick={() => handleAdminReviewProker(p._id, 'setujui_batal')}
+                            disabled={adminProkerSubmitting}
+                            className="w-full py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-colors shadow-2xs flex items-center justify-center gap-1.5 disabled:opacity-50"
+                          >
+                            <Ban className="w-4 h-4" /> Setujui Pembatalan
+                          </button>
+                          <textarea
+                            placeholder="Alasan menolak pembatalan..."
+                            value={adminProkerRevisiNotes[p._id] || ''}
+                            onChange={(e) => setAdminProkerRevisiNotes({...adminProkerRevisiNotes, [p._id]: e.target.value})}
+                            className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-lg p-2 text-xs resize-none h-14 focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                          ></textarea>
+                          <button
+                            onClick={() => handleAdminReviewProker(p._id, 'tolak_batal')}
+                            disabled={adminProkerSubmitting}
+                            className="w-full py-1.5 bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 text-xs font-bold rounded-lg transition-colors disabled:opacity-50"
+                          >
+                            Tolak Batal (Tetap Aktif)
+                          </button>
+                        </div>
+                      ) : p.status !== 'dibatalkan' ? (
+                        <>
+                          <button
+                            onClick={() => handleAdminReviewProker(p._id, 'disetujui_dpl')}
+                            disabled={adminProkerSubmitting}
+                            className="w-full py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl transition-colors shadow-2xs flex items-center justify-center gap-1.5 disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                            {p.status === 'disetujui_dpl' ? 'Update Persetujuan Admin' : 'Setujui Proker (ACC Admin)'}
+                          </button>
 
-                      <div className="bg-slate-50 dark:bg-slate-900/50 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                        <textarea
-                          placeholder="Beri catatan revisi admin..."
-                          value={adminProkerRevisiNotes[p._id] || ''}
-                          onChange={(e) => setAdminProkerRevisiNotes({...adminProkerRevisiNotes, [p._id]: e.target.value})}
-                          className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-lg p-2 text-xs mb-1.5 resize-none h-14 focus:ring-2 focus:ring-amber-500 focus:outline-none"
-                        ></textarea>
-                        <button
-                          onClick={() => handleAdminReviewProker(p._id, 'revisi')}
-                          disabled={adminProkerSubmitting || !adminProkerRevisiNotes[p._id]}
-                          className="w-full py-1.5 bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs font-bold rounded-lg transition-colors disabled:opacity-50"
-                        >
-                          Minta Revisi (Admin)
-                        </button>
-                      </div>
+                          <div className="bg-slate-50 dark:bg-slate-900/50 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                            <textarea
+                              placeholder="Beri catatan revisi admin..."
+                              value={adminProkerRevisiNotes[p._id] || ''}
+                              onChange={(e) => setAdminProkerRevisiNotes({...adminProkerRevisiNotes, [p._id]: e.target.value})}
+                              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-lg p-2 text-xs mb-1.5 resize-none h-14 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                            ></textarea>
+                            <button
+                              onClick={() => handleAdminReviewProker(p._id, 'revisi')}
+                              disabled={adminProkerSubmitting || !adminProkerRevisiNotes[p._id]}
+                              className="w-full py-1.5 bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs font-bold rounded-lg transition-colors disabled:opacity-50"
+                            >
+                              Minta Revisi (Admin)
+                            </button>
+                          </div>
+                        </>
+                      ) : null}
                     </div>
                   </div>
                 ))

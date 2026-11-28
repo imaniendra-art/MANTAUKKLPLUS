@@ -578,7 +578,14 @@ export default function LogbookPage() {
                       <div>
                         <p className="text-sm font-bold text-slate-800 dark:text-white">{new Date(log.tanggal).toLocaleDateString('id-ID', { weekday: 'long', month: 'short', year: 'numeric' })}</p>
                         {log.proker_id && (
-                          <p className="text-xs font-bold text-teal-600 dark:text-teal-400 mt-1">Proker: {log.proker_id.judul_proker}</p>
+                          <p className="text-xs font-bold text-teal-600 dark:text-teal-400 mt-1 flex items-center gap-1.5 flex-wrap">
+                            <span>Proker: {log.proker_id.judul_proker}</span>
+                            {log.proker_id.status === 'dibatalkan' && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">
+                                Dibatalkan
+                              </span>
+                            )}
+                          </p>
                         )}
                       </div>
                       

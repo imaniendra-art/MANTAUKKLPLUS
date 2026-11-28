@@ -52,7 +52,7 @@ export async function GET(req) {
       if (tipe) query.tipe_logbook = tipe;
       
       let dbQuery = Logbook.find(query)
-        .populate({ path: 'proker_id', select: 'judul_proker' })
+        .populate({ path: 'proker_id', select: 'judul_proker status' })
         .sort({ tanggal: -1, createdAt: -1 });
 
       if (pageStr && limitStr) {
@@ -79,7 +79,7 @@ export async function GET(req) {
       }
       const logs = await Logbook.find(query)
         .populate({ path: 'mahasiswa_id', select: 'nama_lengkap nim_nidn program_studi' })
-        .populate({ path: 'proker_id', select: 'judul_proker' })
+        .populate({ path: 'proker_id', select: 'judul_proker status' })
         .sort({ tanggal: -1, createdAt: -1 });
       const processedLogs = await processLogbookArray(logs);
       return NextResponse.json(processedLogs);
@@ -106,7 +106,7 @@ export async function GET(req) {
       })
         .populate({ path: 'mahasiswa_id', select: 'nama_lengkap nim_nidn' })
         .populate({ path: 'pokja_id', select: 'nama_pokja tanggal_mulai' })
-        .populate({ path: 'proker_id', select: 'judul_proker' })
+        .populate({ path: 'proker_id', select: 'judul_proker status' })
         .sort({ tanggal: 1 });
       const processedLogs = await processLogbookArray(logs);
       return NextResponse.json(processedLogs);
@@ -123,7 +123,7 @@ export async function GET(req) {
       })
         .populate({ path: 'mahasiswa_id', select: 'nama_lengkap nim_nidn' })
         .populate({ path: 'pokja_id', select: 'nama_pokja tanggal_mulai' })
-        .populate({ path: 'proker_id', select: 'judul_proker' })
+        .populate({ path: 'proker_id', select: 'judul_proker status' })
         .sort({ tanggal: -1 });
       const processedLogs = await processLogbookArray(logs);
       return NextResponse.json(processedLogs);
@@ -139,7 +139,7 @@ export async function GET(req) {
       })
       .populate({ path: 'mahasiswa_id', select: 'nama_lengkap nim_nidn' })
       .populate({ path: 'pokja_id', select: 'nama_pokja tanggal_mulai' })
-      .populate({ path: 'proker_id', select: 'judul_proker' })
+      .populate({ path: 'proker_id', select: 'judul_proker status' })
       .sort({ tanggal: 1 });
 
       const processedLogs = await processLogbookArray(logs);

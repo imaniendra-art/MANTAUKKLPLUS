@@ -36,14 +36,17 @@ export async function GET(req) {
     // Attach proker approval status & stats
     for (let pokja of bimbinganList) {
       const prokers = await Proker.find({ pokja_id: pokja._id }).lean();
+      const aktifProkers = prokers.filter(p => p.status !== 'dibatalkan');
       pokja.total_proker = prokers.length;
       const total = prokers.length;
       const disetujui = prokers.filter(p => ['disetujui_dpl', 'selesai'].includes(p.status)).length;
       const revisi = prokers.filter(p => p.status === 'revisi').length;
       const usulan = prokers.filter(p => p.status === 'usulan').length;
+      const pengajuan_batal = prokers.filter(p => p.status === 'pengajuan_batal').length;
+      const dibatalkan = prokers.filter(p => p.status === 'dibatalkan').length;
 
-      pokja.proker_stats = { total, disetujui, revisi, usulan };
-      pokja.all_proker_approved = total > 0 && disetujui === total;
+      pokja.proker_stats = { total, aktif: aktifProkers.length, disetujui, revisi, usulan, pengajuan_batal, dibatalkan };
+      pokja.all_proker_approved = aktifProkers.length > 0 && disetujui === aktifProkers.length;
     }
 
     return NextResponse.json(bimbinganList);

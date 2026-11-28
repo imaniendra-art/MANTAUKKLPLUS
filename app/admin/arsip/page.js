@@ -1055,7 +1055,7 @@ export default function ArsipDokumen() {
                 </p>
                 {lightboxItem.description && (
                   <p className="text-xs text-slate-400 mt-1.5 italic line-clamp-2">
-                    "{lightboxItem.description}"
+                    &ldquo;{lightboxItem.description}&rdquo;
                   </p>
                 )}
               </div>

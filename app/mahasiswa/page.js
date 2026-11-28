@@ -551,6 +551,31 @@ function MahasiswaDashboardContent() {
                   </button>
                 </div>
               )}
+
+              {/* 4. Pengajuan Pembatalan Proker */}
+              {prokerList.some(p => p.status === 'pengajuan_batal') && (
+                <div className="p-5 bg-rose-50/90 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-3xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-10 h-10 rounded-2xl bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-400 flex items-center justify-center shrink-0">
+                      <Clock className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-rose-900 dark:text-rose-200 text-sm sm:text-base">
+                        Pengajuan Pembatalan Proker Menunggu Persetujuan DPL
+                      </h4>
+                      <p className="text-xs sm:text-sm text-rose-800/90 dark:text-rose-300/90 mt-1">
+                        Terdapat {prokerList.filter(p => p.status === 'pengajuan_batal').length} pengajuan pembatalan proker yang sedang ditinjau oleh DPL.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => router.push('/mahasiswa/proker')}
+                    className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-2xl shadow-sm text-xs shrink-0 whitespace-nowrap w-full sm:w-auto"
+                  >
+                    Pantau Proker
+                  </button>
+                </div>
+              )}
             </>
           )}
 
@@ -697,7 +722,7 @@ function MahasiswaDashboardContent() {
             <div className="space-y-4">
               <div className="flex justify-between items-center">
                 <h3 className="font-bold text-slate-700 dark:text-slate-300">Program Kerja</h3>
-                {prokerList.length > 0 && prokerList.every(p => p.status === 'disetujui_dpl' || p.status === 'selesai') && (
+                {prokerList.filter(p => p.status !== 'dibatalkan').length > 0 && prokerList.filter(p => p.status !== 'dibatalkan').every(p => p.status === 'disetujui_dpl' || p.status === 'selesai') && (
                   <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30 px-2 py-0.5 rounded-md border border-teal-200 dark:border-teal-800/50">
                     ✓ Disetujui DPL
                   </span>
@@ -706,11 +731,10 @@ function MahasiswaDashboardContent() {
               
               {['berjalan', 'selesai'].includes(pokja.status_pokja) ? (
                 <div className="flex flex-col gap-4">
-                  {/* Hanya Ketua yang melihat tombol Rancang Proker jika belum semua disetujui DPL */}
-                  {((pokja.ketua_id?._id && String(pokja.ketua_id._id) === String(session?.user?.id)) || (typeof pokja.ketua_id === 'string' && pokja.ketua_id === session?.user?.id)) && 
-                   !(prokerList.length > 0 && prokerList.every(p => p.status === 'disetujui_dpl' || p.status === 'selesai')) ? (
+                  {/* Ketua dapat merancang / menambah / mengelola Proker kapan saja */}
+                  {((pokja.ketua_id?._id && String(pokja.ketua_id._id) === String(session?.user?.id)) || (typeof pokja.ketua_id === 'string' && pokja.ketua_id === session?.user?.id)) ? (
                     <button onClick={() => router.push('/mahasiswa/proker')} className="w-full py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl shadow-sm shadow-amber-200 text-center flex items-center justify-center gap-2 transition-all hover:scale-[1.01]">
-                      <Plus className="w-4 h-4" /> Rancang Proker
+                      <Plus className="w-4 h-4" /> Kelola / Tambah Proker
                     </button>
                   ) : (
                     <button onClick={() => router.push('/mahasiswa/proker')} className="w-full py-3 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl shadow-sm text-center flex items-center justify-center gap-2 transition-all hover:scale-[1.01]">
@@ -722,12 +746,12 @@ function MahasiswaDashboardContent() {
                   <div className="space-y-3 mt-1">
                     {prokerList.length > 0 ? (
                       prokerList.slice(0, 3).map((p, idx) => (
-                        <div key={idx} className="p-3 bg-white/50 dark:bg-slate-800/50 backdrop-blur-xl border border-slate-100 dark:border-slate-700 rounded-xl flex flex-col gap-1 shadow-sm">
-                          <h5 className="font-bold text-sm text-slate-800 dark:text-slate-200 truncate">{p.judul_proker}</h5>
+                        <div key={idx} className={`p-3 bg-white/50 dark:bg-slate-800/50 backdrop-blur-xl border border-slate-100 dark:border-slate-700 rounded-xl flex flex-col gap-1 shadow-sm ${p.status === 'dibatalkan' ? 'opacity-60' : ''}`}>
+                          <h5 className={`font-bold text-sm truncate ${p.status === 'dibatalkan' ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-200'}`}>{p.judul_proker}</h5>
                           <div className="flex justify-between items-center text-xs mt-1">
                             <span className="text-slate-500 bg-slate-100 dark:bg-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md truncate max-w-[60%]">{p.jenis_proker}</span>
-                            <span className={`font-bold ${p.status_pelaksanaan === 'Selesai' ? 'text-teal-600' : p.status_pelaksanaan === 'Sedang Berjalan' ? 'text-amber-600' : 'text-slate-400'}`}>
-                              {p.status_pelaksanaan}
+                            <span className={`font-bold ${p.status === 'dibatalkan' ? 'text-rose-500' : p.status_pelaksanaan === 'Selesai' ? 'text-teal-600' : ['Berjalan', 'Sedang Berjalan'].includes(p.status_pelaksanaan) ? 'text-amber-600' : 'text-slate-400'}`}>
+                              {p.status === 'dibatalkan' ? 'Dibatalkan' : (p.status_pelaksanaan === 'Berjalan' ? 'Sedang Berjalan' : p.status_pelaksanaan)}
                             </span>
                           </div>
                         </div>

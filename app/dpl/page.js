@@ -45,7 +45,7 @@ export default function DPLDashboard() {
         }
 
         if (Array.isArray(prokers)) {
-          prokerMenungguValidasi = prokers.filter(p => p.status === 'usulan').length;
+          prokerMenungguValidasi = prokers.filter(p => p.status === 'usulan' || p.status === 'pengajuan_batal').length;
         }
 
         setStats({ prokerMenungguValidasi, pokjaBelumAdaProker, logbookMenungguValidasi, pokjaBelumIA, laporanMenungguValidasi });
@@ -186,7 +186,7 @@ export default function DPLDashboard() {
                       <h4 className="font-bold text-slate-800 dark:text-white text-lg">Validasi Program Kerja</h4>
                     </div>
                     <p className="text-sm text-slate-500 dark:text-slate-400">
-                      Terdapat <strong>{stats.prokerMenungguValidasi}</strong> usulan program kerja yang menunggu persetujuan Anda.
+                      Terdapat <strong>{stats.prokerMenungguValidasi}</strong> usulan atau pengajuan pembatalan program kerja yang menunggu persetujuan Anda.
                     </p>
                   </div>
                 </div>

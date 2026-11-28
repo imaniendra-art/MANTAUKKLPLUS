@@ -1,5 +1,17 @@
 import mongoose from 'mongoose';
 
+const RiwayatPerubahanSchema = new mongoose.Schema({
+  aksi: {
+    type: String,
+    enum: ['disetujui', 'revisi', 'diedit', 'pengajuan_batal', 'dibatalkan', 'batal_ditolak'],
+    required: true
+  },
+  oleh: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  catatan: { type: String, default: '' },
+  snapshot_sebelumnya: { type: mongoose.Schema.Types.Mixed },
+  tanggal: { type: Date, default: Date.now }
+}, { _id: false });
+
 const ProkerSchema = new mongoose.Schema({
   pokja_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Pokja', required: true },
   judul_proker: { type: String, required: true },
@@ -11,15 +23,19 @@ const ProkerSchema = new mongoose.Schema({
   tanggal_selesai: { type: Date, required: true },
   status_pelaksanaan: {
     type: String,
-    enum: ['Belum Dimulai', 'Berjalan', 'Selesai'],
+    enum: ['Belum Dimulai', 'Berjalan', 'Sedang Berjalan', 'Selesai', 'Dibatalkan'],
     default: 'Belum Dimulai'
   },
   status: {
     type: String,
-    enum: ['usulan', 'disetujui_dpl', 'revisi', 'selesai'],
+    enum: ['usulan', 'disetujui_dpl', 'revisi', 'selesai', 'pengajuan_batal', 'dibatalkan'],
     default: 'usulan'
   },
+  pernah_disetujui: { type: Boolean, default: false },
   catatan_revisi: { type: String, default: '' },
+  alasan_pembatalan: { type: String, default: '' },
+  dibatalkan_pada: { type: Date },
+  riwayat_perubahan: { type: [RiwayatPerubahanSchema], default: [] },
 }, { timestamps: true });
 
 // Indeks untuk pengambilan cepat daftar proker pokja & PIC
