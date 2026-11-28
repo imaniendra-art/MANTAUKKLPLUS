@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
-import { Check, X, Search, CheckCircle2, Clock, Users, UserCheck, AlertTriangle, MessageSquare, Zap, ExternalLink, Camera, MapPin, Eye, FileText, ChevronDown, ChevronUp, User, Award, ShieldAlert, Sparkles, Filter, Ban, History } from "lucide-react";
+import { Check, X, Search, CheckCircle2, Clock, Users, UserCheck, AlertTriangle, MessageSquare, Zap, ExternalLink, Camera, MapPin, Eye, FileText, ChevronDown, ChevronUp, User, Award, ShieldAlert, Sparkles, Filter, Ban, History, Upload, FileCheck2 } from "lucide-react";
 
 // Sub-komponen untuk mengambil dan mengelompokkan logbook pokja per Mahasiswa untuk Admin
 function PokjaLogbookList({ pokjaId, pokja }) {
@@ -653,11 +653,17 @@ export default function MonitoringPokjaPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedId, setExpandedId] = useState(null);
-  const [activeTab, setActiveTab] = useState("dpl"); // 'dpl' | 'logbook' | 'monev'
+  const [activeTab, setActiveTab] = useState("dpl"); // 'dpl' | 'logbook' | 'monev' | 'kerjasama'
   const [processingId, setProcessingId] = useState(null);
 
   // Filter khusus Tab Monev
   const [monevFilter, setMonevFilter] = useState("semua"); // 'semua' | 'belum_lengkap' | 'belum_pengantaran' | 'belum_pertengahan' | 'belum_penarikan' | 'tuntas'
+
+  // Filter & Modal khusus Tab Dokumen Kerjasama
+  const [kerjasamaFilter, setKerjasamaFilter] = useState("semua"); // 'semua' | 'belum_lengkap' | 'belum_ada' | 'ada_mou' | 'ada_moa' | 'ada_ia' | 'lengkap'
+  const [selectedKerjasamaPokja, setSelectedKerjasamaPokja] = useState(null);
+  const [kerjasamaUploadingType, setKerjasamaUploadingType] = useState(null);
+  const [kerjasamaStatusSaving, setKerjasamaStatusSaving] = useState(false);
 
   // Modal Detail & Eksekusi Proker untuk Admin
   const [selectedPokjaForProker, setSelectedPokjaForProker] = useState(null);
@@ -757,7 +763,9 @@ export default function MonitoringPokjaPage() {
     const namaKetua = p.ketua_id?.nama_lengkap?.toLowerCase() || "";
     const namaDpl = p.dpl_id?.nama_lengkap?.toLowerCase() || "";
     const namaMitra = p.mitra_id?.nama_instansi?.toLowerCase() || "";
-    const matchSearch = namaPokja.includes(searchLower) || namaKetua.includes(searchLower) || namaDpl.includes(searchLower) || namaMitra.includes(searchLower);
+    const namaDesa = p.mitra_id?.desa_kelurahan?.toLowerCase() || "";
+    const namaKec = p.mitra_id?.kecamatan?.toLowerCase() || "";
+    const matchSearch = namaPokja.includes(searchLower) || namaKetua.includes(searchLower) || namaDpl.includes(searchLower) || namaMitra.includes(searchLower) || namaDesa.includes(searchLower) || namaKec.includes(searchLower);
 
     if (!matchSearch) return false;
 
@@ -769,6 +777,20 @@ export default function MonitoringPokjaPage() {
       if (monevFilter === 'belum_pertengahan') return !summary.has_pertengahan;
       if (monevFilter === 'belum_penarikan') return !summary.has_penarikan;
       if (monevFilter === 'tuntas') return summary.is_complete;
+    }
+
+    // Filter tambahan khusus tab Dokumen Kerjasama
+    if (activeTab === 'kerjasama') {
+      const m = p.mitra_id;
+      const hasMou = Boolean(m?.file_mou);
+      const hasMoa = Boolean(m?.file_moa);
+      const hasIa = Boolean(m?.file_ia);
+      if (kerjasamaFilter === 'belum_ada') return !hasMou && !hasMoa && !hasIa;
+      if (kerjasamaFilter === 'belum_lengkap') return !hasMou || !hasMoa || !hasIa;
+      if (kerjasamaFilter === 'ada_mou') return hasMou;
+      if (kerjasamaFilter === 'ada_moa') return hasMoa;
+      if (kerjasamaFilter === 'ada_ia') return hasIa;
+      if (kerjasamaFilter === 'lengkap') return hasMou && hasMoa && hasIa;
     }
 
     return true;
@@ -852,6 +874,119 @@ export default function MonitoringPokjaPage() {
     return `https://wa.me/${clean}?text=${text}`;
   };
 
+  // Helper WhatsApp Link untuk Pengingat Dokumen Kerjasama (MoU / MoA / IA)
+  const formatWaKerjasamaLink = (phone, dplName, pokjaName, mitra) => {
+    if (!phone) return null;
+    let clean = phone.replace(/[^0-9]/g, '');
+    if (clean.startsWith('0')) clean = '62' + clean.slice(1);
+    if (!clean.startsWith('62')) clean = '62' + clean;
+
+    const missingDocs = [];
+    if (!mitra?.file_mou) missingDocs.push("- Memorandum of Understanding (MoU)");
+    if (!mitra?.file_moa) missingDocs.push("- Memorandum of Agreement (MoA)");
+    if (!mitra?.file_ia) missingDocs.push("- Implementation Arrangement (IA)");
+
+    const text = encodeURIComponent(
+      `Assalamu'alaikum Wr. Wb. Bapak/Ibu ${dplName || 'DPL KKL Plus'},\n\n` +
+      `Pemberitahuan dari LPPM STIMI YAPMIM terkait kelengkapan dokumen kerjasama mitra *${mitra?.nama_instansi || pokjaName || 'Mitra KKL Plus'}* (Kelompok *${pokjaName}*).\n` +
+      (missingDocs.length > 0 ? `Dokumen kerjasama yang belum terunggah:\n${missingDocs.join('\n')}\n\n` : '') +
+      `Mohon kesediaannya untuk melengkapi unggahan dokumen kerjasama melalui portal resmi:\nhttps://kklplus.stimiapps.my.id/dpl/bimbingan\n\n` +
+      `Terima kasih.`
+    );
+    return `https://wa.me/${clean}?text=${text}`;
+  };
+
+  // Handler Upload & Update Status Dokumen Kerjasama oleh Admin
+  const handleUploadKerjasamaDoc = async (e, docType, pokja) => {
+    const file = e.target.files?.[0];
+    if (!file || !pokja?.mitra_id?._id) return;
+
+    setKerjasamaUploadingType(docType);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('documentType', docType);
+      formData.append('pokjaId', pokja._id);
+
+      const res = await fetch('/api/upload/surat', {
+        method: 'POST',
+        body: formData
+      });
+      const data = await res.json();
+
+      if (res.ok && data.fileUrl) {
+        const mitra = pokja.mitra_id;
+        // Pertahankan tier status tertinggi (IA > MoA > MoU) jika dokumen tingkat lebih tinggi sudah ada
+        const hasIa = docType === 'ia' || Boolean(mitra.file_ia);
+        const hasMoa = docType === 'moa' || Boolean(mitra.file_moa);
+        const hasMou = docType === 'mou' || Boolean(mitra.file_mou);
+        const highestStatus = hasIa
+          ? 'Implementation Arrangement (IA)'
+          : hasMoa
+          ? 'Memorandum of Agreement (MoA)'
+          : hasMou
+          ? 'Memorandum of Understanding (MoU)'
+          : mitra.status_kerjasama;
+
+        if (highestStatus && data.data?.status_kerjasama !== highestStatus) {
+          await fetch('/api/mitra', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: mitra._id, status_kerjasama: highestStatus })
+          });
+        }
+
+        const fieldKey = docType === 'mou' ? 'file_mou' : docType === 'moa' ? 'file_moa' : 'file_ia';
+        setSelectedKerjasamaPokja(prev => prev && prev._id === pokja._id ? {
+          ...prev,
+          mitra_id: {
+            ...prev.mitra_id,
+            [fieldKey]: data.fileUrl,
+            status_kerjasama: highestStatus
+          }
+        } : prev);
+
+        alert(`Dokumen ${docType.toUpperCase()} berhasil diunggah.`);
+        fetchData();
+      } else {
+        alert(data.error || 'Gagal mengunggah dokumen kerjasama.');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Terjadi kesalahan saat mengunggah dokumen.');
+    } finally {
+      setKerjasamaUploadingType(null);
+      e.target.value = '';
+    }
+  };
+
+  const handleUpdateStatusKerjasama = async (pokja, newStatus) => {
+    if (!pokja?.mitra_id?._id) return;
+    setKerjasamaStatusSaving(true);
+    try {
+      const res = await fetch('/api/mitra', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: pokja.mitra_id._id, status_kerjasama: newStatus })
+      });
+      if (res.ok) {
+        setSelectedKerjasamaPokja(prev => prev && prev._id === pokja._id ? {
+          ...prev,
+          mitra_id: { ...prev.mitra_id, status_kerjasama: newStatus }
+        } : prev);
+        fetchData();
+      } else {
+        const err = await res.json();
+        alert(err.error || 'Gagal memperbarui status kerjasama');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Terjadi kesalahan koneksi.');
+    } finally {
+      setKerjasamaStatusSaving(false);
+    }
+  };
+
   // Helper cerdas cek keaktifan DPL
   const isDplActive = (dpl, pokja) => {
     if (!dpl) return false;
@@ -874,6 +1009,14 @@ export default function MonitoringPokjaPage() {
   const monevBelumPertengahanCount = pokjas.filter(p => !p.monev_summary?.has_pertengahan).length;
   const monevBelumPenarikanCount = pokjas.filter(p => !p.monev_summary?.has_penarikan).length;
   const monevBelumLengkapCount = pokjas.filter(p => (p.monev_summary?.total || 0) < 3).length;
+
+  // Perhitungan KPI Dokumen Kerjasama (MoU -> MoA -> IA)
+  const kerjasamaMouCount = pokjas.filter(p => Boolean(p.mitra_id?.file_mou)).length;
+  const kerjasamaMoaCount = pokjas.filter(p => Boolean(p.mitra_id?.file_moa)).length;
+  const kerjasamaIaCount = pokjas.filter(p => Boolean(p.mitra_id?.file_ia)).length;
+  const kerjasamaLengkapCount = pokjas.filter(p => p.mitra_id?.file_mou && p.mitra_id?.file_moa && p.mitra_id?.file_ia).length;
+  const kerjasamaBelumLengkapCount = pokjas.filter(p => !p.mitra_id?.file_mou || !p.mitra_id?.file_moa || !p.mitra_id?.file_ia).length;
+  const kerjasamaBelumAdaCount = pokjas.filter(p => !p.mitra_id?.file_mou && !p.mitra_id?.file_moa && !p.mitra_id?.file_ia).length;
 
   return (
     <DashboardLayout title="Monitoring KKL Plus">
@@ -951,6 +1094,23 @@ export default function MonitoringPokjaPage() {
           >
             <Clock className="w-4 h-4" />
             Monitoring Logbook Mahasiswa
+          </button>
+
+          <button
+            onClick={() => setActiveTab("kerjasama")}
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${
+              activeTab === 'kerjasama'
+                ? 'bg-white dark:bg-slate-800 text-teal-600 dark:text-teal-400 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <FileCheck2 className="w-4 h-4" />
+            Monitoring Dokumen Kerjasama
+            {kerjasamaBelumLengkapCount > 0 && (
+              <span className="px-2 py-0.5 text-xs bg-amber-500 text-white rounded-full font-black">
+                {kerjasamaBelumLengkapCount}
+              </span>
+            )}
           </button>
         </div>
 
@@ -1547,6 +1707,212 @@ export default function MonitoringPokjaPage() {
           </div>
         )}
 
+        {/* TAB 4: Monitoring Dokumen Kerjasama (MoU - MoA - IA) */}
+        {activeTab === 'kerjasama' && (
+          <div className="space-y-6">
+            {/* Quick KPI Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="bg-white/40 dark:bg-slate-800/40 backdrop-blur-xl p-4 rounded-2xl border border-white/60 dark:border-slate-700 shadow-sm flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-teal-50 text-teal-600 dark:bg-teal-950/40 dark:text-teal-400 border border-teal-200 dark:border-teal-800 flex items-center justify-center font-black text-lg shrink-0">
+                  🤝
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Dokumen Lengkap (MoU–IA)</p>
+                  <p className="text-xl font-black text-slate-800 dark:text-white mt-0.5 tabular-nums">{kerjasamaLengkapCount} / {pokjas.length} Pokja</p>
+                </div>
+              </div>
+
+              <div className="bg-white/40 dark:bg-slate-800/40 backdrop-blur-xl p-4 rounded-2xl border border-white/60 dark:border-slate-700 shadow-sm flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400 border border-blue-200 dark:border-blue-800 flex items-center justify-center font-black text-xs shrink-0">
+                  MoU
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Sudah Unggah MoU</p>
+                  <p className="text-xl font-black text-slate-800 dark:text-white mt-0.5 tabular-nums">{kerjasamaMouCount} Mitra</p>
+                </div>
+              </div>
+
+              <div className="bg-white/40 dark:bg-slate-800/40 backdrop-blur-xl p-4 rounded-2xl border border-white/60 dark:border-slate-700 shadow-sm flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200 dark:border-amber-800 flex items-center justify-center font-black text-xs shrink-0">
+                  MoA
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Sudah Unggah MoA</p>
+                  <p className="text-xl font-black text-slate-800 dark:text-white mt-0.5 tabular-nums">{kerjasamaMoaCount} Mitra</p>
+                </div>
+              </div>
+
+              <div className="bg-white/40 dark:bg-slate-800/40 backdrop-blur-xl p-4 rounded-2xl border border-white/60 dark:border-slate-700 shadow-sm flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center font-black text-xs shrink-0">
+                  IA
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Sudah Unggah IA</p>
+                  <p className="text-xl font-black text-slate-800 dark:text-white mt-0.5 tabular-nums">{kerjasamaIaCount} Mitra</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Filter Bar */}
+            <div className="flex flex-wrap items-center gap-2 bg-white/30 dark:bg-slate-800/30 backdrop-blur-xl p-3 rounded-2xl border border-white/50 dark:border-slate-700/60">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 px-2">
+                <Filter className="w-3.5 h-3.5" /> Filter Dokumen:
+              </span>
+              {[
+                { id: 'semua', label: `Semua (${pokjas.length})` },
+                { id: 'belum_lengkap', label: `Belum Lengkap (${kerjasamaBelumLengkapCount})` },
+                { id: 'belum_ada', label: `Belum Ada Sama Sekali (${kerjasamaBelumAdaCount})` },
+                { id: 'ada_mou', label: `Ada MoU (${kerjasamaMouCount})` },
+                { id: 'ada_moa', label: `Ada MoA (${kerjasamaMoaCount})` },
+                { id: 'ada_ia', label: `Ada IA (${kerjasamaIaCount})` },
+                { id: 'lengkap', label: `Lengkap MoU–IA (${kerjasamaLengkapCount})` },
+              ].map(f => (
+                <button
+                  key={f.id}
+                  onClick={() => setKerjasamaFilter(f.id)}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                    kerjasamaFilter === f.id
+                      ? 'bg-teal-600 text-white shadow-xs'
+                      : 'bg-white/60 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 border border-slate-200/70 dark:border-slate-700'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {loading ? (
+              <div className="bg-white/40 dark:bg-slate-800/40 backdrop-blur-xl rounded-3xl p-12 text-center border border-white/60 dark:border-slate-700 shadow-sm">
+                <div className="inline-block w-8 h-8 border-4 border-teal-500 border-t-transparent rounded-full animate-spin mb-3"></div>
+                <p className="text-slate-500 font-bold text-sm">Memuat data dokumen kerjasama...</p>
+              </div>
+            ) : (
+              <div className="bg-white/40 dark:bg-slate-800/40 backdrop-blur-xl rounded-3xl border border-white/60 dark:border-slate-700 shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-100/70 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider font-extrabold">
+                        <th className="py-4 px-5">Mitra / Desa & Pokja</th>
+                        <th className="py-4 px-4">Status Kerjasama</th>
+                        <th className="py-4 px-4 text-center">MoU (Univ)</th>
+                        <th className="py-4 px-4 text-center">MoA (Fakultas)</th>
+                        <th className="py-4 px-4 text-center">IA (Program)</th>
+                        <th className="py-4 px-5 text-center">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
+                      {filteredPokjas.length === 0 ? (
+                        <tr>
+                          <td colSpan="6" className="py-12 text-center text-slate-500 font-medium">
+                            <div className="text-4xl mb-3">📄</div>
+                            Tidak ada data mitra/pokja sesuai filter dokumen kerjasama.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredPokjas.map((p) => {
+                          const mitra = p.mitra_id;
+                          const hasMou = Boolean(mitra?.file_mou);
+                          const hasMoa = Boolean(mitra?.file_moa);
+                          const hasIa = Boolean(mitra?.file_ia);
+                          const isComplete = hasMou && hasMoa && hasIa;
+                          const waKerjasama = !isComplete ? formatWaKerjasamaLink(p.dpl_id?.nomor_hp, p.dpl_id?.nama_lengkap, p.nama_pokja, mitra) : null;
+
+                          return (
+                            <tr key={p._id} className="hover:bg-slate-50/50 dark:hover:bg-slate-700/20 transition-colors">
+                              <td className="py-4 px-5 align-top">
+                                <p className="font-extrabold text-sm text-slate-800 dark:text-white">
+                                  {mitra?.nama_instansi || <span className="text-rose-500 italic">Mitra belum ditetapkan</span>}
+                                </p>
+                                {(mitra?.desa_kelurahan || mitra?.kecamatan || mitra?.kabupaten_kota) && (
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1">
+                                    <MapPin className="w-3 h-3 shrink-0" />
+                                    {[mitra.desa_kelurahan, mitra.kecamatan, mitra.kabupaten_kota].filter(Boolean).join(', ')}
+                                  </p>
+                                )}
+                                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                                  <span>Pokja: <strong className="text-slate-700 dark:text-slate-200">{p.nama_pokja}</strong></span>
+                                  <span>DPL: <strong className="text-slate-700 dark:text-slate-200">{p.dpl_id?.nama_lengkap || '-'}</strong></span>
+                                </div>
+                              </td>
+
+                              <td className="py-4 px-4 align-top">
+                                <span className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                                  mitra?.status_kerjasama === 'Implementation Arrangement (IA)'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                                    : mitra?.status_kerjasama === 'Memorandum of Agreement (MoA)'
+                                    ? 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800'
+                                    : mitra?.status_kerjasama === 'Memorandum of Understanding (MoU)'
+                                    ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800'
+                                    : mitra?.status_kerjasama === 'Proses Penjajakan (Siap MoU)'
+                                    ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                                    : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+                                }`}>
+                                  {mitra?.status_kerjasama || 'Belum Ada'}
+                                </span>
+                              </td>
+
+                              {[
+                                { key: 'file_mou', label: 'MoU', url: mitra?.file_mou },
+                                { key: 'file_moa', label: 'MoA', url: mitra?.file_moa },
+                                { key: 'file_ia', label: 'IA', url: mitra?.file_ia },
+                              ].map(doc => (
+                                <td key={doc.key} className="py-4 px-4 align-top text-center">
+                                  {doc.url ? (
+                                    <div className="flex flex-col items-center gap-1.5">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-teal-50 text-teal-700 dark:bg-teal-950/40 dark:text-teal-300 border border-teal-200 dark:border-teal-800 rounded-md text-[11px] font-bold">
+                                        <CheckCircle2 className="w-3 h-3" /> Ada
+                                      </span>
+                                      <a
+                                        href={doc.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline"
+                                      >
+                                        <ExternalLink className="w-3 h-3" /> Buka {doc.label}
+                                      </a>
+                                    </div>
+                                  ) : (
+                                    <span className="inline-block px-2 py-0.5 bg-rose-50 text-rose-600 dark:bg-rose-950/30 dark:text-rose-400 border border-rose-200/80 dark:border-rose-900/50 rounded-md text-[11px] font-semibold">
+                                      Belum Ada
+                                    </span>
+                                  )}
+                                </td>
+                              ))}
+
+                              <td className="py-4 px-5 align-top text-center">
+                                <div className="flex flex-col gap-2 items-center">
+                                  {mitra?._id && (
+                                    <button
+                                      onClick={() => setSelectedKerjasamaPokja(p)}
+                                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-teal-50 hover:bg-teal-100 dark:bg-teal-900/40 dark:hover:bg-teal-900/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 font-bold text-xs rounded-xl transition-colors whitespace-nowrap"
+                                    >
+                                      <Upload className="w-3.5 h-3.5" /> Kelola / Upload
+                                    </button>
+                                  )}
+                                  {waKerjasama && (
+                                    <a
+                                      href={waKerjasama}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-bold text-xs rounded-xl transition-all whitespace-nowrap"
+                                    >
+                                      <MessageSquare className="w-3.5 h-3.5" /> Tagih WA DPL
+                                    </a>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
       </div>
 
       {/* MODAL DETAIL & KELOLA PROGRAM KERJA POKJA OLEH ADMIN */}
@@ -1818,6 +2184,117 @@ export default function MonitoringPokjaPage() {
             <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 flex justify-end">
               <button
                 onClick={() => setSelectedMonevDetail(null)}
+                className="px-5 py-2 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 text-white font-semibold text-sm transition"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL KELOLA & UPLOAD DOKUMEN KERJASAMA MITRA */}
+      {selectedKerjasamaPokja && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="p-6 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300 uppercase tracking-wider">
+                  Dokumen Kerjasama Mitra
+                </span>
+                <h3 className="text-lg font-black text-slate-800 dark:text-white mt-1">
+                  {selectedKerjasamaPokja.mitra_id?.nama_instansi || '-'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Pokja: {selectedKerjasamaPokja.nama_pokja} • DPL: {selectedKerjasamaPokja.dpl_id?.nama_lengkap || '-'}
+                </p>
+              </div>
+              <button
+                onClick={() => setSelectedKerjasamaPokja(null)}
+                className="w-9 h-9 rounded-full bg-slate-200/60 dark:bg-slate-700/60 hover:bg-slate-300 flex items-center justify-center text-slate-600 dark:text-slate-300 transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-5">
+              {/* Status Kerjasama Selector */}
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-2">
+                  Status Progres Kerjasama
+                </label>
+                <select
+                  value={selectedKerjasamaPokja.mitra_id?.status_kerjasama || 'Belum Ada'}
+                  disabled={kerjasamaStatusSaving}
+                  onChange={(e) => handleUpdateStatusKerjasama(selectedKerjasamaPokja, e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold text-slate-800 dark:text-white focus:ring-2 focus:ring-teal-500 outline-none"
+                >
+                  <option value="Belum Ada">Belum Ada</option>
+                  <option value="Proses Penjajakan (Siap MoU)">Proses Penjajakan (Siap MoU)</option>
+                  <option value="Memorandum of Understanding (MoU)">Memorandum of Understanding (MoU)</option>
+                  <option value="Memorandum of Agreement (MoA)">Memorandum of Agreement (MoA)</option>
+                  <option value="Implementation Arrangement (IA)">Implementation Arrangement (IA)</option>
+                </select>
+              </div>
+
+              {/* Upload / Preview 3 Jenis Dokumen */}
+              <div className="space-y-3">
+                {[
+                  {
+                    type: 'mou',
+                    title: 'Memorandum of Understanding (MoU)',
+                    desc: 'Kesepakatan Tingkat Perguruan Tinggi',
+                    url: selectedKerjasamaPokja.mitra_id?.file_mou
+                  },
+                  {
+                    type: 'moa',
+                    title: 'Memorandum of Agreement (MoA)',
+                    desc: 'Kesepakatan Tingkat Fakultas / Program Studi',
+                    url: selectedKerjasamaPokja.mitra_id?.file_moa
+                  },
+                  {
+                    type: 'ia',
+                    title: 'Implementation Arrangement (IA)',
+                    desc: 'Naskah Implementasi Kegiatan KKL Plus',
+                    url: selectedKerjasamaPokja.mitra_id?.file_ia
+                  }
+                ].map(item => (
+                  <div key={item.type} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold text-slate-800 dark:text-white">{item.title}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">{item.desc}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {item.url && (
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-3 py-2 bg-teal-50 hover:bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300 border border-teal-200 dark:border-teal-800 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" /> Buka
+                        </a>
+                      )}
+                      <label className="px-3 py-2 bg-slate-800 hover:bg-slate-700 dark:bg-teal-600 dark:hover:bg-teal-700 text-white rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors">
+                        <Upload className="w-3.5 h-3.5" />
+                        {kerjasamaUploadingType === item.type ? 'Mengunggah...' : (item.url ? 'Ganti File' : 'Upload')}
+                        <input
+                          type="file"
+                          accept=".pdf,.jpg,.jpeg,.png"
+                          disabled={kerjasamaUploadingType === item.type}
+                          onChange={(e) => handleUploadKerjasamaDoc(e, item.type, selectedKerjasamaPokja)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+              <button
+                onClick={() => setSelectedKerjasamaPokja(null)}
                 className="px-5 py-2 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 text-white font-semibold text-sm transition"
               >
                 Tutup

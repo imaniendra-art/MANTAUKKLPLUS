@@ -226,7 +226,7 @@ export async function GET(req) {
         .populate({ path: 'anggota.user_id', select: 'nama_lengkap nim_nidn program_studi konsentrasi nomor_hp email' })
         .populate({ path: 'dpl_id', select: 'nama_lengkap nomor_hp email nidn nim_nidn isFirstLogin last_login' })
         .populate({ path: 'mentor_id', select: 'nama_lengkap nomor_hp email nidn lokasi devisi isFirstLogin last_login' })
-        .populate({ path: 'mitra_id', select: 'nama_instansi alamat_lengkap kecamatan kabupaten_kota kategori kuota_maksimal' })
+        .populate({ path: 'mitra_id', select: 'nama_instansi alamat_lengkap desa_kelurahan kecamatan kabupaten_kota kategori kuota_maksimal status_kerjasama file_mou file_moa file_ia nama_pimpinan kontak_mitra' })
         .sort({ createdAt: -1 });
         
       const processed = await Promise.all(pokjas.map(p => processPokjaUrls(p)));
